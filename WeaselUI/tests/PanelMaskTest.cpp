@@ -15,6 +15,30 @@ namespace fs = std::filesystem;
   } while (0)
 
 namespace {
+const auto kPanelDpi = DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2;
+
+struct PanelDpiScope {
+  DPI_AWARENESS_CONTEXT previous = nullptr;
+
+  PanelDpiScope() {
+    // The process default may already be fixed before wmain. Only the
+    // thread that creates and probes the popup needs to use PMv2.
+    if (AreDpiAwarenessContextsEqual(GetThreadDpiAwarenessContext(), kPanelDpi))
+      return;
+    previous = SetThreadDpiAwarenessContext(kPanelDpi);
+    if (!previous) {
+      const DWORD error = GetLastError();
+      fprintf(stderr, "SetThreadDpiAwarenessContext failed: %lu\n", error);
+      throw std::runtime_error("cannot enter PMv2");
+    }
+  }
+
+  ~PanelDpiScope() {
+    if (previous)
+      SetThreadDpiAwarenessContext(previous);
+  }
+};
+
 RECT Bounds(HWND window) {
   RECT rect{};
   REQUIRE(GetWindowRect(window, &rect));
@@ -31,6 +55,8 @@ void CheckPanel(bool server, bool upward, const fs::path& theme) {
   ctx.cinfo.candies = {weasel::Text(L"灯"), weasel::Text(L"等")};
   REQUIRE(ui.Create(nullptr));
   const HWND window = ui.hwnd();
+  REQUIRE(AreDpiAwarenessContextsEqual(GetWindowDpiAwarenessContext(window),
+                                       kPanelDpi));
   auto layered = [&] {
     return (GetWindowLongPtrW(window, GWL_EXSTYLE) & WS_EX_LAYERED) != 0;
   };
@@ -123,8 +149,9 @@ void CheckPanel(bool server, bool upward, const fs::path& theme) {
 
 int wmain(int argc, wchar_t** argv) try {
   REQUIRE(argc == 3);
-  REQUIRE(SetProcessDpiAwarenessContext(
-      DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2));
+  PanelDpiScope dpi;
+  REQUIRE(
+      AreDpiAwarenessContextsEqual(GetThreadDpiAwarenessContext(), kPanelDpi));
   REQUIRE(SUCCEEDED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED)));
   nova_theme::component = fs::absolute(argv[1]);
   const auto theme = fs::absolute(argv[2]) / L"theme.yaml";
