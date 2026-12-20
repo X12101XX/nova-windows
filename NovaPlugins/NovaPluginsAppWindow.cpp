@@ -236,6 +236,7 @@ struct AppWindow {
   size_t batch_done = 0;
   size_t batch_ok = 0;
   bool batch_has_skin = false;
+  bool batch_has_font = false;
   std::vector<std::wstring> batch_failures;
 
   // 左侧分组列表 + 底栏
@@ -1785,6 +1786,7 @@ void start_update_all() {
   g->batch_queue = std::move(list);
   g->batch_total = g->batch_queue.size();
   g->batch_has_skin = false;
+  g->batch_has_font = false;
   g->batch_done = 0;
   g->batch_ok = 0;
   g->batch_failures.clear();
@@ -1836,6 +1838,7 @@ void finish_market_install(nm::InstallOutcome* raw) {
     ++g->batch_done;
     if (r->ok) {
       ++g->batch_ok;
+      g->batch_has_font |= r->plugin.type == "font";
       g->batch_has_skin |= r->plugin.usable() && r->plugin.has_static_skin;
     } else {
       g->batch_failures.push_back(r->message);
@@ -1853,6 +1856,8 @@ void finish_market_install(nm::InstallOutcome* raw) {
     g->batch_ok = 0;
     g->batch_failures.clear();
     refresh_installed_data();
+    if (g->batch_has_font)
+      notify_server();
     if (fail_cnt == 0) {
       set_status(L"全部更新完成：已更新 " + std::to_wstring(ok_cnt) +
                      L" 个插件。",
@@ -1875,6 +1880,8 @@ void finish_market_install(nm::InstallOutcome* raw) {
   }
   const std::string keep = (g->mode == ViewMode::kInstalled) ? r->installed_id : "";
   refresh_installed_data(keep);
+  if (r->plugin.type == "font")
+    notify_server();
   if (r->plugin.usable() && r->plugin.has_static_skin)
     offer_skin_component();
 }
@@ -2011,12 +2018,12 @@ void finish_local_import(nova_store::ImportOutcome* raw) {
     update_details();
     return;
   }
-  notify_server();
   // 确保过滤条件不会把刚导入的插件筛掉
   ComboBox_SetCurSel(g->category_combo, 0);
   SetWindowTextW(g->search_edit, L"");
   g->last_plugins_gen = nova::plugins_gen();
   g->plugins = nova_store::scan();
+  notify_server();
   switch_mode(ViewMode::kInstalled, r->plugin.id);
   if (r->plugin.usable() && r->plugin.has_static_skin)
     offer_skin_component();

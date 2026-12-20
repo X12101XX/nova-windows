@@ -1252,7 +1252,9 @@ InstallOutcome DownloadAndInstall(const MarketEntry& entry,
     return out;
   }
 
-  notify_ime_server();
+  // The UI must rescan and register new fonts before notifying the server.
+  if (out.plugin.type != "font")
+    notify_ime_server();
   out.ok = true;
   std::wstring msg = L"已安装「" + u8tow(out.plugin.name) + L"」v" + u8tow(out.plugin.version) + L"。";
   if (out.plugin.type == "model") {

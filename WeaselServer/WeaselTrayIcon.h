@@ -97,6 +97,10 @@ class WeaselTrayIcon : public CSystemTray {
 
   // Only the tray thread owns the active balloon.
   bool m_font_notice_active = false;
+  bool m_font_icon_temporary = false;
+  void ShowFontNotice();
+  void EndFontNotice();
+  static void CALLBACK FontNoticeTimeout(HWND, UINT, UINT_PTR, DWORD);
 
   // Guarded by m_state_mutex.
   bool m_font_notice_pending = false;
