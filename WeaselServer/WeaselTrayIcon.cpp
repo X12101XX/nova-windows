@@ -64,13 +64,45 @@ void WeaselTrayIcon::RequestRefresh(const weasel::UIStyle& style,
   }
 }
 
+void WeaselTrayIcon::RequestFontNotice() {
+  std::lock_guard<std::mutex> lock(m_state_mutex);
+  if (!m_refresh_enabled || m_font_notice_pending)
+    return;
+  m_font_notice_pending = true;
+  if (!m_refresh_pending &&
+      !::PostMessage(GetTargetWnd(), WM_WEASEL_SERVICE_NOTIFY, 0, 0))
+    m_font_notice_pending = false;
+}
+
+LRESULT WeaselTrayIcon::OnTrayNotification(WPARAM id, LPARAM event) {
+  if (id == m_tnd.uID && m_font_notice_active) {
+    switch (LOWORD(event)) {
+      case NIN_BALLOONUSERCLICK:
+        m_font_notice_active = false;
+        if (open_font_market)
+          open_font_market();
+        return 0;
+      case NIN_BALLOONHIDE:
+      case NIN_BALLOONTIMEOUT:
+        m_font_notice_active = false;
+        return 0;
+    }
+  }
+  return CSystemTray::OnTrayNotification(id, event);
+}
+
 void WeaselTrayIcon::ApplyRefresh() {
+  bool refresh = false;
+  bool notify = false;
   WeaselTrayIconState state;
   {
     std::lock_guard<std::mutex> lock(m_state_mutex);
-    if (!m_refresh_pending || !m_refresh_enabled) {
+    if ((!m_refresh_pending && !m_font_notice_pending) || !m_refresh_enabled) {
       return;
     }
+    refresh = m_refresh_pending;
+    notify = m_font_notice_pending;
+    m_font_notice_pending = false;
     state = m_pending_state;
     m_refresh_pending = false;
     m_refresh_in_progress = true;
@@ -78,7 +110,16 @@ void WeaselTrayIcon::ApplyRefresh() {
   // Shell_NotifyIcon 同步等托盘宿主（资源管理器，或 MyDockFinder
   // 之类）处理。慢了记一笔（nova-windows#18）。
   const ULONGLONG started = ::GetTickCount64();
-  Refresh(state);
+  if (refresh)
+    Refresh(state);
+  if (notify && !m_disabled && Visible() && !nova::missing_glyph_notified()) {
+    m_font_notice_active = !!ShowBalloon(
+        L"本机缺少扩展区字体。点击打开插件中心的「扩展字体」分类，"
+        L"安装合适的字体后再试。",
+        L"Nova 星语：部分生僻字无法显示", NIIF_INFO);
+    if (m_font_notice_active)
+      nova::set_missing_glyph_notified();
+  }
   const ULONGLONG took = ::GetTickCount64() - started;
   if (took > 500)
     nova_diag::Write(nova_diag::Format("tray: refresh took %llu ms", took));
@@ -101,6 +142,7 @@ void WeaselTrayIcon::Refresh(const WeaselTrayIconState& state) {
       !state.disabled)  // display notification when deploying
   {
     if (m_mode != INITIAL) {
+      m_font_notice_active = false;
       RemoveIcon();
       m_mode = INITIAL;
     }
@@ -141,6 +183,7 @@ void WeaselTrayIcon::Refresh(const WeaselTrayIconState& state) {
     if (mode_label[mode] && m_disabled == false) {
       CString info;
       info.LoadStringW(IDS_STR_UNDER_MAINTENANCE);
+      m_font_notice_active = false;
       ShowBalloon(info, get_weasel_ime_name().c_str());
       m_disabled = true;
     }

@@ -5,6 +5,7 @@
 
 #include <condition_variable>
 #include <mutex>
+#include <functional>
 
 #define WM_WEASEL_TRAY_NOTIFY (WEASEL_IPC_LAST_COMMAND + 100)
 
@@ -78,8 +79,11 @@ class WeaselTrayIcon : public CSystemTray {
 
   // Runs on the server message thread (no g_api_mutex held).
   void ApplyRefresh();
+  void RequestFontNotice();
+  std::function<void()> open_font_market;
 
  protected:
+  LRESULT OnTrayNotification(WPARAM id, LPARAM event) override;
   virtual void CustomizeMenu(HMENU hMenu);
 
   void Refresh(const WeaselTrayIconState& state);
@@ -91,7 +95,11 @@ class WeaselTrayIcon : public CSystemTray {
   std::wstring m_schema_ascii_icon;
   bool m_disabled;
 
+  // Only the tray thread owns the active balloon.
+  bool m_font_notice_active = false;
+
   // Guarded by m_state_mutex.
+  bool m_font_notice_pending = false;
   bool m_refresh_enabled = true;
   bool m_refresh_pending = false;
   bool m_refresh_in_progress = false;

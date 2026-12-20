@@ -27,6 +27,7 @@ constexpr wchar_t kSourceDlgClass[] = L"NovaPluginSourceDialogWindow";
 constexpr wchar_t kMutexName[] = L"NovaPluginsCenterExclusiveMutex";
 constexpr ULONG_PTR kCopyImportMagic = 0x4E4F5641;
 
+constexpr UINT WM_NOVA_OPEN_FONTS = WM_APP + 16;
 constexpr UINT WM_NOVA_MARKET_FETCHED = WM_APP + 10;    // lParam: nm::FetchRegistryOutcome*
 constexpr UINT WM_NOVA_TASK_PROGRESS = WM_APP + 11;     // lParam: std::wstring*
 constexpr UINT WM_NOVA_MARKET_INSTALLED = WM_APP + 12;  // lParam: nm::InstallOutcome*
@@ -1273,7 +1274,9 @@ void update_details() {
     if (p->usable() && p->has_static_skin) {
       meta += L"\n图片仅在 x64 Direct2D 候选窗显示，32 位应用和 GDI 使用基础样式。";
       const auto state = skin_component::inspect(nova_theme::renderer_path());
-      if (state == skin_component::State::Available) {
+      if (state == skin_component::State::Installed) {
+        meta += L"\n静态皮肤组件已安装。";
+      } else if (state == skin_component::State::Available) {
         meta += L"\n未安装静态皮肤组件，当前仅使用基础样式。";
         ShowWindow(g->btn_skin, SW_SHOW);
         EnableWindow(g->btn_skin, !g->busy_task);
@@ -2786,6 +2789,18 @@ void build_controls() {
 
 LRESULT CALLBACK main_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
   switch (msg) {
+    case WM_NOVA_OPEN_FONTS:
+      if (g && g->category_combo && g->search_edit) {
+        for (size_t i = 0; i < std::size(kCategories); ++i) {
+          if (std::string("font") == kCategories[i].type) {
+            SetWindowTextW(g->search_edit, L"");
+            ComboBox_SetCurSel(g->category_combo, static_cast<int>(i));
+            switch_mode(ViewMode::kMarket);
+            break;
+          }
+        }
+      }
+      return 0;
     case WM_ERASEBKGND:
       return 1;
     case WM_PAINT:
@@ -3184,7 +3199,10 @@ int RunApp(const std::wstring& initial_import_path,
     if (!initial_import_path.empty()) {
       forward_import_to_existing(initial_import_path);
     } else {
-      activate_window(find_running_window());
+      HWND existing = find_running_window();
+      if (existing && initial_tab == "market" && initial_category == "font")
+        PostMessageW(existing, WM_NOVA_OPEN_FONTS, 0, 0);
+      activate_window(existing);
     }
     CloseHandle(mutex);
     return 0;

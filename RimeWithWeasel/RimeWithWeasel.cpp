@@ -1562,7 +1562,6 @@ void RimeWithWeaselHandler::_UpdateUI(WeaselSessionId ipc_id) {
             }
           }
           if (hit) {
-            nova::set_missing_glyph_notified();
             if (m_on_missing_glyph)
               m_on_missing_glyph();
           }
