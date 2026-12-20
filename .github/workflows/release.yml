@@ -12,8 +12,7 @@ on:
         default: '1.0.6'
       macos_ref:
         description: 'Branch or tag of nova-ime/nova-macos to pull shared nova-lm / nova-ui / schema from'
-        required: true
-        default: 'nova'
+        required: false
 
 permissions:
   contents: write
@@ -30,6 +29,7 @@ jobs:
     name: Build Windows Binaries (x64 + Win32)
     runs-on: windows-2022
     outputs:
+      macos_sha: ${{ steps.macos.outputs.commit }}
       version: ${{ steps.meta.outputs.version }}
       core_version: ${{ steps.meta.outputs.core_version }}
       vi_version: ${{ steps.meta.outputs.vi_version }}
@@ -62,13 +62,29 @@ jobs:
           submodules: true
           fetch-depth: 1
 
+      - name: Read compatible shared source revision
+        id: shared
+        shell: bash
+        run: |
+          sha=$(tr -d '\r\n' < nova-windows/nova/shared-macos.sha)
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || exit 1
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
       - name: Checkout nova-macos (shared nova-lm / nova-ui)
         uses: actions/checkout@v4
         with:
           repository: nova-ime/nova-macos
-          ref: ${{ inputs.macos_ref || 'nova' }}
+          ref: ${{ inputs.macos_ref || steps.shared.outputs.sha }}
           path: nova-macos
           fetch-depth: 1
+
+      - name: Pin shared data to the compiled sources
+        id: macos
+        shell: bash
+        run: |
+          test -s nova-macos/nova-ui/include/nova_skin.h
+          test -s nova-macos/nova-ui/src/skin_plan.cc
+          echo "commit=$(git -C nova-macos rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       - name: Cache C:\nova pinned dependencies (Boost, ggml, librime deps)
         uses: actions/cache@v4
@@ -195,7 +211,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: nova-ime/nova-macos
-          ref: ${{ inputs.macos_ref || 'nova' }}
+          ref: ${{ needs.build-binaries.outputs.macos_sha }}
           path: nova-macos
           fetch-depth: 1
 

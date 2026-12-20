@@ -1271,6 +1271,7 @@ void update_details() {
     if (!p->source.empty())
       meta += L"  ·  来源：" + w(p->source);
     if (p->usable() && p->has_static_skin) {
+      meta += L"\n图片仅在 x64 Direct2D 候选窗显示，32 位应用和 GDI 使用基础样式。";
       const auto state = skin_component::inspect(nova_theme::renderer_path());
       if (state == skin_component::State::Available) {
         meta += L"\n未安装静态皮肤组件，当前仅使用基础样式。";

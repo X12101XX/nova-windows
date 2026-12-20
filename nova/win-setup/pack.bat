@@ -118,6 +118,15 @@ if "%NOVA_WIN_INSTALL_TEST%"=="1" (
       goto fail
     )
   )
+  if exist "%ProgramFiles%\Nova\nova-%VERSION%\NovaSkinRenderer.dll" (
+    if exist "%ProgramFiles%\Nova\nova-%VERSION%\components\NovaSkinRenderer.payload" (
+      echo [pack] duplicate static skin component
+      goto fail
+    )
+  ) else if not exist "%ProgramFiles%\Nova\nova-%VERSION%\components\NovaSkinRenderer.payload" (
+    echo [pack] missing static skin component and offline payload
+    goto fail
+  )
   echo [pack] INSTALL_TEST_OK
 )
 

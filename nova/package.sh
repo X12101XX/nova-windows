@@ -35,6 +35,11 @@ HOST="${NOVA_WIN_HOST:-192.168.1.240}"
 WUSER="${NOVA_WIN_USER:-oliver}"
 MACOS="${NOVA_MACOS_DIR:-../nova-macos}"
 
+if [ -z "${NOVA_SKIP_BUILD:-}" ]; then
+  for f in NovaSkinRenderer/build.cmd "$MACOS/nova-ui/include/nova_skin.h" "$MACOS/nova-ui/src/skin_plan.cc"; do
+    [ -s "$f" ] || { echo "缺少静态皮肤构建文件：$f，请检查共享源码版本"; exit 1; }
+  done
+fi
 SCHEMA_JSON="$MACOS/scripts/plugin_schema.json"
 [ -f "$SCHEMA_JSON" ] || { echo "缺少插件 schema 文件：$SCHEMA_JSON"; exit 1; }
 python3 - "$CORE_VERSION" "$SCHEMA_JSON" <<'PY'
@@ -82,7 +87,7 @@ wget_() { scp -O -q -F "$SSHCFG" "$W:$1" "$2" || { echo "下载失败：$1"; exi
 if [ -z "${NOVA_SKIP_BUILD:-}" ]; then
   echo "== 拷源码到 Windows"
   files=$( { git diff --name-only "$UPSTREAM_BASE"; git ls-files --others --exclude-standard; } \
-    | grep -E '\.(cpp|h|hpp|rc|vcxproj|filters|ico|bat|sln|manifest|nsi|template)$' | sort -u)
+    | grep -E '\.(cpp|h|hpp|rc|vcxproj|filters|ico|bat|cmd|sln|manifest|nsi|template)$' | sort -u)
   existing=()
   while IFS= read -r f; do
     [ -f "$f" ] && existing+=("$f")

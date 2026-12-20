@@ -155,7 +155,12 @@ SkinPtr OpenSkin(const std::filesystem::path& theme) {
 // when the theme path or HWND is reused. The worker never owns a view.
 struct SkinResult {
   SkinPtr skin;
-  std::atomic<bool> ready{false};
+  enum class State { Loading, Ready, Failed };
+  std::atomic<State> state{State::Loading};
+
+  bool failed() const {
+    return state.load(std::memory_order_acquire) == State::Failed;
+  }
 };
 
 struct SkinRequest {
@@ -180,21 +185,25 @@ struct SkinWork {
 };
 
 void PrepareSkin(const SkinRequest& request) {
-  if (request.destination.expired() ||
-      FAILED(CoInitializeEx(nullptr, COINIT_MULTITHREADED)))
+  if (request.destination.expired())
     return;
   SkinPtr skin;
-  try {
-    skin = OpenSkin(request.path);
-  } catch (...) {
-    // Optional artwork must not throw through the system callback.
+  if (SUCCEEDED(CoInitializeEx(nullptr, COINIT_MULTITHREADED))) {
+    try {
+      skin = OpenSkin(request.path);
+    } catch (...) {
+      // Optional artwork must not throw through the system callback.
+    }
+    CoUninitialize();
   }
-  CoUninitialize();
-  if (!skin)
-    return;
   if (auto result = request.destination.lock()) {
+    if (!skin) {
+      // Text is already visible. No repaint or automatic retry on failure.
+      result->state.store(SkinResult::State::Failed, std::memory_order_release);
+      return;
+    }
     result->skin = std::move(skin);
-    result->ready.store(true, std::memory_order_release);
+    result->state.store(SkinResult::State::Ready, std::memory_order_release);
     PostMessageW(request.window, NovaRenderer::kSkinReady, 0, 0);
   }
 }
@@ -406,7 +415,8 @@ void NovaRenderer::ClearContent(const Style& style) {
 }
 
 bool NovaRenderer::WaitingForContent() const {
-  return !impl_->view && (impl_->skin || impl_->pending);
+  const auto& d = *impl_;
+  return !d.view && (d.skin || (d.pending && !d.pending->failed()));
 }
 
 void NovaRenderer::DisableSkin() {
@@ -418,7 +428,8 @@ void NovaRenderer::DisableSkin() {
 
 bool NovaRenderer::SkinReady() const {
   const auto& pending = impl_->pending;
-  return pending && pending->ready.load(std::memory_order_acquire);
+  return pending && pending->state.load(std::memory_order_acquire) ==
+                        SkinResult::State::Ready;
 }
 
 bool NovaRenderer::has_skin() const {
@@ -622,6 +633,8 @@ bool NovaRenderer::BuildContent(IDWriteFactory* dwrite,
     } catch (...) {
       DisableSkin();
     }
+  } else if (d.pending && d.pending->failed()) {
+    d.pending.reset();
   } else if (SkinReady()) {
     d.skin = std::move(d.pending->skin);
     d.pending.reset();

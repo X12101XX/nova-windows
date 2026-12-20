@@ -212,12 +212,19 @@ void test_async(Graphics& g,
     NovaRenderer host;
     auto request = start(host, full, file);
     const unsigned jobs = submissions, attempts = lookups;
+    host.ClearContent(full);
+    REQUIRE(host.WaitingForContent());
     finish(request, false);
-    REQUIRE(!host.SkinReady());
+    REQUIRE(!host.SkinReady() && !host.WaitingForContent());
     build(host, full);
     build(host, full);
     REQUIRE(!host.has_skin() && submissions == jobs && lookups == attempts);
     REQUIRE(g.draw(host, 1.f) == fallback);
+    // Component installation resets the host even if the theme is unchanged.
+    host.Reset();
+    finish(start(host, full, dll), true);
+    build(host, full);
+    REQUIRE(host.has_skin() && g.draw(host, 1.f) == skinned);
   }
   {
     NovaRenderer host;

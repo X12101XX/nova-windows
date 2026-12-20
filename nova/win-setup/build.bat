@@ -17,6 +17,12 @@ set "BOOST_ROOT=%R%\deps\boost_%BOOST_VER%"
 set "LR=%R%\src\librime"
 set "W=%R%\nova-windows"
 set "M=%R%\nova-macos"
+for %%f in ("%W%\NovaSkinRenderer\build.cmd" "%M%\nova-ui\include\nova_skin.h" "%M%\nova-ui\src\skin_plan.cc") do (
+  if not exist "%%~f" (
+    echo [build] Missing static skin source: %%~f
+    exit /b 1
+  )
+)
 call :find_vs || exit /b 1
 
 echo [build] == ggml dynamic backends

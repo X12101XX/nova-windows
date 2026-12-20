@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - '*'
+      - 'integration/**'
     tags:
       - '[0-9]+.*'
   pull_request:
@@ -43,12 +44,19 @@ jobs:
         with:
           path: nova-windows
 
+      - name: Read compatible shared source revision
+        id: shared
+        shell: bash
+        run: |
+          sha=$(tr -d '\r\n' < nova-windows/nova/shared-macos.sha)
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || exit 1
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
       - name: Checkout nova-macos
         uses: actions/checkout@v4
         with:
           repository: nova-ime/nova-macos
-          # Match the plugin schema of the Windows target branch.
-          ref: ${{ (github.base_ref == 'hook-api' || github.ref == 'refs/heads/hook-api') && 'hook-api' || 'nova' }}
+          ref: ${{ steps.shared.outputs.sha }}
           path: nova-macos
 
       - name: Checkout nova-plugins

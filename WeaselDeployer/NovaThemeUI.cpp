@@ -1122,6 +1122,8 @@ void show_preview() {
     std::error_code ec;
     if (!fs::is_regular_file(nova_theme::renderer_path(), ec))
       caption += L"  ·  未安装图片组件，显示基础样式";
+    else
+      caption += L"  ·  32 位应用和 GDI 显示基础样式";
   }
   SetWindowTextW(p.caption, caption.c_str());
   set_preview_theme(p.preview,
