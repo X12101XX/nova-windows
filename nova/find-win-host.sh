@@ -18,6 +18,10 @@ is_test_machine() {
 
 if [ -n "$PREFERRED" ]; then
   if is_test_machine "$PREFERRED"; then echo "$PREFERRED"; exit 0; fi
+  if [ "${NOVA_WIN_FIXED_HOST:-0}" = 1 ]; then
+    echo "指定测试机不可达，已禁止自动发现其他主机" >&2
+    exit 1
+  fi
   echo "测试机地址 $PREFERRED 连不上或不是测试机，开始扫描网段……" >&2
 fi
 
